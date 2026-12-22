@@ -111,7 +111,7 @@ internal class SkydiveStage private constructor(
             }
             val set = field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
             if (set && field.changedFrom(before)) { android.util.Log.i(TAG, "type ok by set_text"); return true }
-            android.util.Log.w(TAG, "type a11y failed pasteAction=$pasted setAction=$set")
+            MikaLog.w(TAG, "type a11y failed pasteAction=$pasted setAction=$set")
         }
         val keyed = clip && shell.injectCtrlKey(displayId, KeyEvent.KEYCODE_V) >= 1
         android.util.Log.i(TAG, "type by ctrl+v sent=$keyed")

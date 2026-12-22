@@ -276,7 +276,7 @@ internal object SkydiveWebRtc {
         override suspend fun awaitOpen(timeoutMs: Long): Boolean = withTimeoutOrNull(timeoutMs) { opened.await() } ?: false
 
         override fun send(text: String): Boolean {
-            if (text.contains("\"failed\"")) android.util.Log.w(TAG, "ack ${text.take(400)}")
+            if (text.contains("\"failed\"")) MikaLog.w(TAG, "ack ${text.take(400)}")
             val dc = dc ?: return false
             return dc.state() == DataChannel.State.OPEN && dc.send(DataChannel.Buffer(ByteBuffer.wrap(text.toByteArray(Charsets.UTF_8)), false))
         }
