@@ -68,6 +68,16 @@ fun relocate(previous: ElementLocator, before: List<ElementLocator>, after: List
     return Relocation.Found(index)
 }
 
+/**
+ * 同一个控件(系统认得是同一个节点)只是挪了一小段:没有名字也没有资源 ID 的控件 [relocate] 认不出来
+ * (图标按钮、原版数字滚轮),页面打开的动画、内容被顶上去一点就会过期。其余特征都没变、不在列表里
+ * (列表项会复用)、挪动不超过 [RELOCATE_MAX_SHIFT] 时还是它。有名字的照旧走 [relocate],那里还核对上下文。
+ */
+fun nudged(previous: ElementLocator, now: ElementLocator, shortSide: Int): Boolean =
+    previous.name.isBlank() && previous.resourceId.isNullOrBlank() && !previous.inList && !now.inList &&
+        now.copy(centerX = previous.centerX, centerY = previous.centerY, context = null) == previous.copy(context = null) &&
+        shift(previous, now) <= shortSide * RELOCATE_MAX_SHIFT
+
 private fun stripDigits(s: String) = s.filterNot { it.isDigit() || it.isWhitespace() }
 
 private fun shift(a: ElementLocator, b: ElementLocator) =
