@@ -35,7 +35,7 @@ internal class ScreenActions(private val screen: AndroidScreen) {
         // 落点附近的画面也看一眼:勾上个复选框这种小变化,整屏的粗格子看不出来
         val clear = screen.clearOfKeyboard(rect)
         val spot = (clear ?: rect).let { it.centerX() to it.centerY() }
-        val touchFallback: suspend (AndroidScreen.EventClock) -> Boolean = { clock ->
+        val touchFallback: suspend (EventClock) -> Boolean = { clock ->
             // 键盘可能是点了之后才弹的,补点前再看一次;整个被盖住就不补,免得打到键上
             screen.clearOfKeyboard(rect)?.let { clock.mark(); touchIn(it) } ?: false
         }
@@ -158,6 +158,7 @@ internal class ScreenActions(private val screen: AndroidScreen) {
         val mid = area.centerY()
         // 往下看(fraction 为正)手指往上划
         val (from, to) = if (fraction > 0) mid + dist / 2 to mid - dist / 2 else mid - dist / 2 to mid + dist / 2
+        screen.markEventClock()
         screen.drag(listOf(cx to from, cx to to), AndroidScreen.IDLE_SCROLL_MS, bow = true)
     }
 
@@ -171,7 +172,7 @@ internal class ScreenActions(private val screen: AndroidScreen) {
     }
 
     /** back 注入没生效时,点屏上可见的返回控件。认不到返回控件就 false,不硬点。 */
-    internal suspend fun tapBackControl(clock: AndroidScreen.EventClock): Boolean {
+    internal suspend fun tapBackControl(clock: EventClock): Boolean {
         val c = BackAffordance.find(screen.peek().elements, screen.screenWidth, screen.screenHeight) ?: return false
         clock.mark()
         return screen.tapAt(c.centerX, c.centerY)
@@ -180,6 +181,13 @@ internal class ScreenActions(private val screen: AndroidScreen) {
     suspend fun pressKey(keyCode: Int): ActionResult = withContext(Dispatchers.IO) {
         if (!screen.hasDisplay) return@withContext AndroidScreen.NO_APP_OPEN
         screen.verified { screen.injectKey(keyCode) }
+    }
+
+    /** 内置助手现在只会按住 Ctrl。 */
+    suspend fun pressChord(modifiers: Set<com.wangzan101.mika.core.screen.uistate.KeyModifier>, keyCode: Int): ActionResult = withContext(Dispatchers.IO) {
+        if (!screen.hasDisplay) return@withContext AndroidScreen.NO_APP_OPEN
+        if (modifiers != setOf(com.wangzan101.mika.core.screen.uistate.KeyModifier.Control)) return@withContext ActionResult.Failed(com.wangzan101.mika.core.screen.uistate.CHORD_UNSUPPORTED)
+        screen.verified { screen.injectCtrlKey(keyCode) >= com.wangzan101.mika.cap.phone.shell.AsciiTextKeys.DISPATCHED }
     }
 
     private suspend fun touchIn(rect: Rect): Boolean =
