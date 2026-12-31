@@ -229,6 +229,8 @@ class AgentLoop(
     /** 自身工具的当次同意:复用等用户回答的那条路,同一次工具调用里等,不分成两步。 */
     internal val askPort = object : AskPort {
         override suspend fun awaitAnswer(prompt: String, options: List<String>?) = user.awaitAnswer(prompt, options)
+        override suspend fun awaitOwnerAnswer(prompt: String, options: List<String>?) =
+            user.awaitAnswer(prompt, options, ownerOnly = true)
     }
     init { tools.ctx.ask = askPort }
     internal val replay = routes?.let { RouteReplay(it, tools, ::awaitGate, { r -> gateState = r; _state.value = r }, ::emit, clock) }
@@ -664,6 +666,23 @@ class AgentLoop(
 
             if (stages != null && tools.verb(first.name) !in setOf(Verb.AskUser, Verb.RequestConfirmation, Verb.HandToUser)) {
                 stages.planIfNeeded(latestWords, stagePlanner ?: model)
+            }
+            val excludedCall = calls.actions.firstOrNull { caller.isToolExcluded(it.name) }
+            if (excludedCall != null) {
+                val results = calls.actions.map { call ->
+                    val message = if (caller.isToolExcluded(call.name)) {
+                        "Tool ${call.name} is unavailable because its schema was rejected by the model provider."
+                    } else {
+                        "Skipped because ${excludedCall.name} in the same turn was excluded."
+                    }
+                    Part.ToolResult(call.id, fail("tool_schema_excluded", message).content.toString(), isError = true)
+                }
+                history += calls.results(*results.toTypedArray())
+                recordReply(Redactor.args(tools.verb(first.name), first.argsJson, secretField = true))
+                val content = fail("tool_schema_excluded", "Tool ${excludedCall.name} is unavailable because its schema was rejected by the model provider.").content
+                recorder.result(step, first.name, tools.verb(first.name), content, JsonObject(emptyMap()), null, null, 0, "model", first.id)
+                track.after(tools.verb(first.name), ok = false, guard = false, changed = null, recovery = false, app = null)
+                return null
             }
             if (calls.actions.size > 1 && confirmations?.hasGrant != true) {
                 val reads = executor.parallelReads(calls.actions, Origin.Model(step), object : FollowUp {
